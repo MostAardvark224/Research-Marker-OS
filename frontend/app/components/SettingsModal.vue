@@ -734,6 +734,37 @@
               </details>
             </div>
 
+            <div class="p-4 rounded-xl border border-amber-500/20 bg-amber-500/5 space-y-3">
+              <div class="flex items-start gap-3">
+                <Icon
+                  name="material-symbols:shield-lock-outline"
+                  class="mt-0.5 text-lg text-amber-300 flex-shrink-0"
+                />
+                <div class="min-w-0">
+                  <h4 class="text-sm font-medium text-white">Agent Access (library writes)</h4>
+                  <p class="mt-1 text-[11px] leading-relaxed text-slate-400">
+                    Allow connected agents to create folders and add PDFs through the
+                    Research Marker MCP. Agents can only propose changes — every batch
+                    shows up here for you to accept or reject, and nothing is added to your
+                    library until you approve it. Rejected batches are discarded for good.
+                  </p>
+                </div>
+              </div>
+
+              <label class="flex items-center justify-between p-3 rounded-lg border border-white/10 bg-white/[0.02] cursor-pointer">
+                <span class="text-sm text-slate-300">Allow agents to create folders and add PDFs (with my approval)</span>
+                <input
+                  v-model="agentWritesEnabled"
+                  type="checkbox"
+                  class="accent-amber-500 w-4 h-4"
+                />
+              </label>
+
+              <p v-if="!agentWritesEnabled" class="text-[11px] text-slate-500">
+                Agent write access is off. Agents cannot create folders or add papers.
+              </p>
+            </div>
+
             <div class="contents">
               <label class="order-3 block">
                 <span class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
@@ -1046,6 +1077,7 @@ const smartCollectionEmbeddingModels = ref({
 });
 const smartCollectionGenerationProvider = ref("gemini");
 const smartCollectionGenerationModel = ref("gemini-flash-latest");
+const agentWritesEnabled = ref(false);
 const selectedEmbeddingProvider = computed(() =>
   embeddingProviders.value.find(
     (provider) => provider.id === smartCollectionEmbeddingProvider.value,
@@ -1683,6 +1715,7 @@ async function loadUserPreferences() {
     const aiPrefs = res.user_preferences?.ai;
     if (aiPrefs) {
       applySavedPreferences(aiPrefs);
+      agentWritesEnabled.value = Boolean(aiPrefs.agent_writes?.enabled);
       const smartCollections = aiPrefs.smart_collections || {};
       smartCollectionEmbeddingProvider.value =
         smartCollections.embedding_provider || smartCollectionEmbeddingProvider.value;
@@ -1784,6 +1817,9 @@ async function saveSettings() {
           default_provider: defaultAiProvider.value,
           models: aiModels.value,
           codex_reasoning_effort: codexReasoningEffort.value,
+          agent_writes: {
+            enabled: agentWritesEnabled.value,
+          },
           smart_collections: {
             embedding_provider: smartCollectionEmbeddingProvider.value,
             embedding_models: smartCollectionEmbeddingModels.value,

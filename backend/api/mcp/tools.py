@@ -253,3 +253,84 @@ def resolve_question_payload(
         "page_count_in_context": len(context.page_text),
         "chunk_count": len(context.retrieved_chunks),
     }
+
+
+# ---------------------------------------------------------------------------
+# Write tools (gated behind the user's agent-write preference and the in-app
+# accept/reject review queue). These only *stage* changes — nothing touches the
+# real library until the user accepts the batch in Research Marker.
+# ---------------------------------------------------------------------------
+
+
+def write_status_payload() -> dict[str, Any]:
+    from api.agent_edits import agent_writes_enabled
+
+    enabled = agent_writes_enabled()
+    return {
+        "writes_enabled": enabled,
+        "message": (
+            "Agent write access is ON. Folders you create and papers you add are "
+            "staged for the user to accept or reject in Research Marker."
+            if enabled
+            else "Agent write access is OFF. The user must enable it in "
+            "Settings → Agent Access before you can stage any changes."
+        ),
+    }
+
+
+def stage_folders_payload(
+    *,
+    folders: list[Any],
+    summary: str = "",
+) -> dict[str, Any]:
+    from api.agent_edits import serialize_batch, stage_batch
+
+    if not isinstance(folders, list) or not folders:
+        raise ResearchMarkerError("Provide a non-empty list of folders to create.")
+    batch = stage_batch(folders=folders, summary=summary, source="mcp-agent")
+    return {
+        "staged": True,
+        "message": "Folders staged for the user to accept or reject in Research Marker.",
+        "batch": serialize_batch(batch),
+    }
+
+
+def stage_papers_payload(
+    *,
+    papers: list[Any],
+    summary: str = "",
+) -> dict[str, Any]:
+    from api.agent_edits import serialize_batch, stage_batch
+
+    if not isinstance(papers, list) or not papers:
+        raise ResearchMarkerError("Provide a non-empty list of papers to add.")
+    batch = stage_batch(papers=papers, summary=summary, source="mcp-agent")
+    return {
+        "staged": True,
+        "message": "Papers staged for the user to accept or reject in Research Marker.",
+        "batch": serialize_batch(batch),
+    }
+
+
+def stage_library_changes_payload(
+    *,
+    folders: list[Any] | None = None,
+    papers: list[Any] | None = None,
+    summary: str = "",
+) -> dict[str, Any]:
+    from api.agent_edits import serialize_batch, stage_batch
+
+    batch = stage_batch(
+        folders=folders or [],
+        papers=papers or [],
+        summary=summary,
+        source="mcp-agent",
+    )
+    return {
+        "staged": True,
+        "message": (
+            "Changes staged. The user will accept or reject them in Research Marker; "
+            "nothing is added to the library until they accept."
+        ),
+        "batch": serialize_batch(batch),
+    }

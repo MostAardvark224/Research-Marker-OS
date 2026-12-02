@@ -846,10 +846,23 @@
       @close="showDeleteFolderModal = false"
       @confirm="confirmDeleteFolder"
     />
+
+    <AgentEditReviewModal
+      :batch="currentAgentBatch"
+      :pending-count="agentEditBatches.length"
+      :current-index="0"
+      :busy="agentEditBusy"
+      :error-message="agentEditError"
+      @accept="acceptAgentBatch"
+      @reject="rejectAgentBatch"
+      @dismiss="dismissAgentReview"
+    />
   </main>
 </template>
 
 <script setup>
+import { useNotificationStore } from "~~/stores/useNotificationStore";
+
 const {
   public: { apiBaseURL },
 } = useRuntimeConfig();
@@ -1058,6 +1071,106 @@ const showUpload = ref(false);
 const showScholarInbox = ref(false);
 const showArxivImport = ref(false);
 const showSettings = ref(false);
+
+// --- Agent edit review (MCP write proposals awaiting accept/reject) ---
+const notificationStore = useNotificationStore();
+const agentEditBatches = ref([]);
+const agentEditBusy = ref(false);
+const agentEditError = ref("");
+let agentEditPollTimer = null;
+const knownAgentBatchIds = new Set();
+
+const currentAgentBatch = computed(() => agentEditBatches.value[0] || null);
+
+async function pollAgentEdits() {
+  try {
+    const res = await $fetch(`${apiBaseURL}/agent-edits/`);
+    const batches = Array.isArray(res?.batches) ? res.batches : [];
+    agentEditBatches.value = batches;
+
+    // Toast once when a brand-new batch shows up (modal opens automatically too).
+    for (const batch of batches) {
+      if (!knownAgentBatchIds.has(batch.id)) {
+        knownAgentBatchIds.add(batch.id);
+        notificationStore.notify({
+          title: "Agent wants to update your library",
+          message: `${batch.folder_count} folder(s) and ${batch.paper_count} paper(s) are waiting for your review.`,
+          type: "info",
+          durationMs: 0,
+        });
+      }
+    }
+  } catch (error) {
+    // Backend may be briefly unavailable; stay quiet and retry on the next tick.
+    console.debug("Agent-edit poll failed:", error);
+  }
+}
+
+async function acceptAgentBatch(batch) {
+  if (!batch || agentEditBusy.value) return;
+  agentEditBusy.value = true;
+  agentEditError.value = "";
+  try {
+    const res = await $fetch(`${apiBaseURL}/agent-edits/${batch.id}/`, {
+      method: "POST",
+      body: { action: "accept" },
+    });
+    if (res?.status === "failed") {
+      agentEditError.value =
+        res.error || "Some items could not be applied. See details above.";
+    } else {
+      notificationStore.notify({
+        title: "Library updated",
+        message: `Added ${batch.folder_count} folder(s) and ${batch.paper_count} paper(s).`,
+        type: "success",
+      });
+    }
+    agentEditBatches.value = agentEditBatches.value.filter(
+      (item) => item.id !== batch.id,
+    );
+    await fetchPastPapers();
+    syncLibraryTocPolling();
+  } catch (error) {
+    agentEditError.value =
+      error?.data?.message || error?.message || "Failed to apply the agent's changes.";
+  } finally {
+    agentEditBusy.value = false;
+  }
+}
+
+async function rejectAgentBatch(batch) {
+  if (!batch || agentEditBusy.value) return;
+  agentEditBusy.value = true;
+  agentEditError.value = "";
+  try {
+    await $fetch(`${apiBaseURL}/agent-edits/${batch.id}/`, {
+      method: "POST",
+      body: { action: "reject" },
+    });
+    agentEditBatches.value = agentEditBatches.value.filter(
+      (item) => item.id !== batch.id,
+    );
+    notificationStore.notify({
+      title: "Changes rejected",
+      message: "The agent's proposed changes were discarded.",
+      type: "warning",
+    });
+  } catch (error) {
+    agentEditError.value =
+      error?.data?.message || error?.message || "Failed to reject the changes.";
+  } finally {
+    agentEditBusy.value = false;
+  }
+}
+
+function dismissAgentReview() {
+  // Move the current batch to the back so the user can review others first;
+  // it stays pending on the backend until explicitly accepted or rejected.
+  if (agentEditBatches.value.length > 1) {
+    const [first, ...rest] = agentEditBatches.value;
+    agentEditBatches.value = [...rest, first];
+  }
+}
 
 async function onScholarInboxImported() {
   showScholarInbox.value = false;
@@ -1374,6 +1487,8 @@ onMounted(async () => {
   scheduleTopBarFit();
   await fetchPastPapers();
   syncLibraryTocPolling();
+  pollAgentEdits();
+  agentEditPollTimer = setInterval(pollAgentEdits, 4000);
 });
 
 onUnmounted(() => {
@@ -1382,6 +1497,7 @@ onUnmounted(() => {
   clearTimeout(topBarTipTimer);
   stopUploadTocPolling();
   stopLibraryTocPolling();
+  if (agentEditPollTimer) clearInterval(agentEditPollTimer);
 });
 
 // DOCUMENT HANDLING FUNCS

@@ -548,3 +548,105 @@ class SmartCollectionJob(models.Model):
         indexes = [
             models.Index(fields=["status", "created_at"]),
         ]
+
+
+class AgentEditBatch(models.Model):
+    """A batch of library writes proposed by an MCP agent, pending user review.
+
+    Nothing in this batch touches the real Folder/Document tables until the
+    user accepts it in the app. A rejected batch is kept only so it is never
+    shown again; it is never applied.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Rejected"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Human-friendly label for the agent/client that proposed the batch.
+    source = models.CharField(max_length=128, blank=True, default="agent")
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    # A short note the agent may attach describing the batch.
+    summary = models.CharField(max_length=500, blank=True, default="")
+    error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(blank=True, null=True)
+
+    if TYPE_CHECKING:
+        items: RelatedManager[AgentEditItem]
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "created_at"])]
+
+    def __str__(self):
+        return f"AgentEditBatch {self.id} ({self.status})"
+
+
+class AgentEditItem(models.Model):
+    """A single proposed write inside an AgentEditBatch.
+
+    `kind` is either creating a folder (by path) or importing a PDF by URL into
+    a folder (by path). Folders are referenced by a '/'-separated path so a
+    batch can build a tree and file papers into not-yet-created folders in one
+    go; paths are resolved at accept time.
+    """
+
+    class Kind(models.TextChoices):
+        CREATE_FOLDER = "create_folder", "Create folder"
+        IMPORT_PDF = "import_pdf", "Import PDF"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPLIED = "applied", "Applied"
+        SKIPPED = "skipped", "Skipped"
+        FAILED = "failed", "Failed"
+
+    id: int
+    batch_id: uuid.UUID
+    batch = models.ForeignKey(
+        AgentEditBatch,
+        related_name="items",
+        on_delete=models.CASCADE,
+    )
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    # payload shape depends on kind:
+    #   create_folder: {"path": "ML/Transformers"}
+    #   import_pdf (url):  {"source": "url", "url", "title", "folder_path"}
+    #   import_pdf (file): {"source": "file", "temp_path", "title", "folder_path"}
+    payload: Any = models.JSONField(default=dict)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    error = models.TextField(blank=True, default="")
+    # Set once applied, for traceability.
+    created_folder = models.ForeignKey(
+        Folder,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+    )
+    created_document = models.ForeignKey(
+        Document,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+    )
+    sort_order = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return f"{self.kind} ({self.status})"

@@ -252,3 +252,113 @@ class McpResolveView(APIView):
             )
         except Exception as exc:
             return _error_response(exc)
+
+
+# ---------------------------------------------------------------------------
+# Write tools (agent -> stage changes for user review). Loopback + MCP token.
+# ---------------------------------------------------------------------------
+
+
+class McpWriteStatusView(APIView):
+    @require_mcp_token
+    def get(self, request):
+        try:
+            return Response(mcp_tools.write_status_payload())
+        except Exception as exc:
+            return _error_response(exc)
+
+
+class McpStageFoldersView(APIView):
+    @require_mcp_token
+    def post(self, request):
+        try:
+            return Response(
+                mcp_tools.stage_folders_payload(
+                    folders=request.data.get("folders"),
+                    summary=str(request.data.get("summary", "")),
+                )
+            )
+        except Exception as exc:
+            return _error_response(exc)
+
+
+class McpStagePapersView(APIView):
+    @require_mcp_token
+    def post(self, request):
+        try:
+            return Response(
+                mcp_tools.stage_papers_payload(
+                    papers=request.data.get("papers"),
+                    summary=str(request.data.get("summary", "")),
+                )
+            )
+        except Exception as exc:
+            return _error_response(exc)
+
+
+class McpStageChangesView(APIView):
+    @require_mcp_token
+    def post(self, request):
+        try:
+            return Response(
+                mcp_tools.stage_library_changes_payload(
+                    folders=request.data.get("folders"),
+                    papers=request.data.get("papers"),
+                    summary=str(request.data.get("summary", "")),
+                )
+            )
+        except Exception as exc:
+            return _error_response(exc)
+
+
+# ---------------------------------------------------------------------------
+# Review endpoints (app -> accept / reject). Loopback-only, no MCP token
+# (same trust model as McpSetupView: the app itself is the caller).
+# ---------------------------------------------------------------------------
+
+
+class AgentEditsView(APIView):
+    """List pending agent-edit batches awaiting the user's review."""
+
+    def get(self, request):
+        if not _is_loopback(request):
+            return Response(
+                {"error": "forbidden", "message": "Agent edits are localhost-only."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        from api import agent_edits
+
+        return Response(
+            {
+                "writes_enabled": agent_edits.agent_writes_enabled(),
+                "batches": agent_edits.pending_batches(),
+            }
+        )
+
+
+class AgentEditReviewView(APIView):
+    """Accept or reject a single batch by id."""
+
+    def post(self, request, batch_id):
+        if not _is_loopback(request):
+            return Response(
+                {"error": "forbidden", "message": "Agent edits are localhost-only."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        from api import agent_edits
+
+        action = str(request.data.get("action", "")).strip().lower()
+        try:
+            if action == "accept":
+                return Response(agent_edits.apply_batch(str(batch_id)))
+            if action == "reject":
+                return Response(agent_edits.reject_batch(str(batch_id)))
+            return Response(
+                {
+                    "error": "unknown_action",
+                    "message": "Supported actions: accept, reject.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception as exc:
+            return _error_response(exc)

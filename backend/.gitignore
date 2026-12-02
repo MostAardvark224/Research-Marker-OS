@@ -24,3 +24,4 @@ user_preferences.json
 active_reader.json
 mcp_discovery.json
 mcp_token
+qcluster.pid

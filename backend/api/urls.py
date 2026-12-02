@@ -91,6 +91,12 @@ urlpatterns = [
     path('mcp/tools/notepad/', mcp_views.McpNotepadView.as_view(), name='mcp-tools-notepad'),
     path('mcp/tools/search/', mcp_views.McpSearchView.as_view(), name='mcp-tools-search'),
     path('mcp/tools/resolve/', mcp_views.McpResolveView.as_view(), name='mcp-tools-resolve'),
+    path('mcp/tools/write-status/', mcp_views.McpWriteStatusView.as_view(), name='mcp-tools-write-status'),
+    path('mcp/tools/stage-folders/', mcp_views.McpStageFoldersView.as_view(), name='mcp-tools-stage-folders'),
+    path('mcp/tools/stage-papers/', mcp_views.McpStagePapersView.as_view(), name='mcp-tools-stage-papers'),
+    path('mcp/tools/stage-changes/', mcp_views.McpStageChangesView.as_view(), name='mcp-tools-stage-changes'),
+    path('agent-edits/', mcp_views.AgentEditsView.as_view(), name='agent-edits'),
+    path('agent-edits/<uuid:batch_id>/', mcp_views.AgentEditReviewView.as_view(), name='agent-edit-review'),
 ]
 
 # serves files
