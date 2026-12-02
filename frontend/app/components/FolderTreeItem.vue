@@ -53,44 +53,51 @@
         </span>
 
         <div
+          ref="menuTriggerEl"
           :class="`relative h-6 w-6 flex items-center justify-center rounded ${colorScheme.folderHover} ml-1`"
-          @click.stop="actions.toggleFolderMenu(folder.id)"
+          @click.stop="onToggleMenu"
         >
           <Icon name="material-symbols:more-horiz" class="text-lg" />
 
-          <div
-            v-if="state.activeMenuFolderId === folder.id"
-            :class="`absolute right-0 top-full mt-1 z-50 w-36 rounded-md border ${colorScheme.containerBorder} ${colorScheme.containerBg} backdrop-blur-md shadow-xl py-1`"
-          >
-            <button
-              @click.stop="actions.startCreatingSubfolder(folder.id)"
-              :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.folderIconActive} flex items-center gap-2`"
+          <!-- Teleport the menu to <body> so it is never clipped by the
+               overflow-hidden wrappers that nest subfolders. -->
+          <Teleport to="body">
+            <div
+              v-if="state.activeMenuFolderId === folder.id"
+              ref="menuEl"
+              :style="menuStyle"
+              :class="`fixed z-[200] w-36 rounded-md border ${colorScheme.containerBorder} ${colorScheme.containerBg} backdrop-blur-md shadow-xl py-1`"
             >
-              <Icon name="material-symbols:create-new-folder" />
-              New Subfolder
-            </button>
-            <button
-              @click.stop="actions.openNewNoteModal(folder.id)"
-              :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.folderIconActive} flex items-center gap-2`"
-            >
-              <Icon name="ph:note-pencil" />
-              New Note
-            </button>
-            <button
-              @click.stop="actions.startRenamingFolder(folder)"
-              :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.folderIconActive} flex items-center gap-2`"
-            >
-              <Icon name="material-symbols:edit-outline" />
-              Rename
-            </button>
-            <button
-              @click.stop="actions.promptDeleteFolder(folder)"
-              :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.actionIconDeleteHover} flex items-center gap-2`"
-            >
-              <Icon name="material-symbols:delete-outline" />
-              Delete
-            </button>
-          </div>
+              <button
+                @click.stop="actions.startCreatingSubfolder(folder.id)"
+                :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.folderIconActive} flex items-center gap-2`"
+              >
+                <Icon name="material-symbols:create-new-folder" />
+                New Subfolder
+              </button>
+              <button
+                @click.stop="actions.openNewNoteModal(folder.id)"
+                :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.folderIconActive} flex items-center gap-2`"
+              >
+                <Icon name="ph:note-pencil" />
+                New Note
+              </button>
+              <button
+                @click.stop="actions.startRenamingFolder(folder)"
+                :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.folderIconActive} flex items-center gap-2`"
+              >
+                <Icon name="material-symbols:edit-outline" />
+                Rename
+              </button>
+              <button
+                @click.stop="actions.promptDeleteFolder(folder)"
+                :class="`w-full text-left px-3 py-1.5 text-xs ${colorScheme.sidebarText} ${colorScheme.folderHover} ${colorScheme.actionIconDeleteHover} flex items-center gap-2`"
+              >
+                <Icon name="material-symbols:delete-outline" />
+                Delete
+              </button>
+            </div>
+          </Teleport>
         </div>
 
         <div
@@ -232,6 +239,57 @@ const actions = inject("folderActions");
 const vFocus = {
   mounted: (el) => el.focus(),
 };
+
+// The "…" menu is teleported to <body> with fixed positioning so it is never
+// clipped by the overflow-hidden wrappers that nest subfolders. Without this,
+// a subfolder's menu (and its Delete button) gets cut off and is unclickable.
+const menuTriggerEl = ref(null);
+const menuStyle = ref({});
+
+const MENU_WIDTH = 144; // w-36
+const MENU_HEIGHT = 148; // approx height of the four-item menu
+
+function positionMenu() {
+  const el = menuTriggerEl.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  // Right-align the menu to the trigger, like the old absolute right-0 menu.
+  let left = rect.right - MENU_WIDTH;
+  let top = rect.bottom + 4;
+  // Keep the menu on-screen horizontally and vertically.
+  const maxLeft = window.innerWidth - MENU_WIDTH - 8;
+  if (left > maxLeft) left = maxLeft;
+  if (left < 8) left = 8;
+  if (top + MENU_HEIGHT > window.innerHeight - 8) {
+    top = rect.top - MENU_HEIGHT - 4; // flip above the trigger
+  }
+  menuStyle.value = { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` };
+}
+
+function onToggleMenu() {
+  const willOpen = state.activeMenuFolderId !== props.folder.id;
+  if (willOpen) {
+    positionMenu();
+  }
+  actions.toggleFolderMenu(props.folder.id);
+}
+
+// Reposition while open if the user scrolls/resizes so the menu stays anchored.
+function handleReposition() {
+  if (state.activeMenuFolderId === props.folder.id) {
+    positionMenu();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener("scroll", handleReposition, true);
+  window.addEventListener("resize", handleReposition);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("scroll", handleReposition, true);
+  window.removeEventListener("resize", handleReposition);
+});
 
 const documentCount = computed(() => {
   const countDocs = (node) => {
