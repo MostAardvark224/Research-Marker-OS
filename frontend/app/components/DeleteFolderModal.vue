@@ -33,6 +33,13 @@
               Documents within this folder will be placed in the "Unassigned"
               folder
             </div>
+            <p
+              v-if="hasSubfolders"
+              class="mt-3 px-2 text-sm font-semibold text-amber-300"
+            >
+              Any subfolders inside it will also be deleted. Their documents are
+              kept and moved to "Unassigned".
+            </p>
           </div>
         </div>
 
@@ -62,6 +69,10 @@ defineProps({
   folderName: {
     type: String,
     default: "Untitled Folder",
+  },
+  hasSubfolders: {
+    type: Boolean,
+    default: false,
   },
 });
 

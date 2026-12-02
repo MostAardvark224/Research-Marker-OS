@@ -464,13 +464,53 @@
             <div v-else class="flex-1 flex flex-col gap-3 min-h-0">
               <template v-if="hasPapers">
               <div class="flex min-h-8 items-center justify-between gap-3 text-xs">
-                <p :class="`${colorScheme.textSecondary}`">
-                  Showing
-                  <span :class="`font-semibold ${colorScheme.textPrimary}`">
-                    {{ filteredPapers.length }}
+                <div class="flex min-w-0 items-center gap-2">
+                  <p :class="`${colorScheme.textSecondary} flex-shrink-0`">
+                    Showing
+                    <span :class="`font-semibold ${colorScheme.textPrimary}`">
+                      {{ filteredPapers.length }}
+                    </span>
+                    paper<span v-if="filteredPapers.length !== 1">s</span>
+                  </p>
+                  <span
+                    v-if="activeFolderPathSegments.length"
+                    :class="`${colorScheme.textMuted} flex-shrink-0`"
+                    aria-hidden="true"
+                  >
+                    ·
                   </span>
-                  paper<span v-if="filteredPapers.length !== 1">s</span>
-                </p>
+                  <nav
+                    v-if="activeFolderPathSegments.length"
+                    class="flex min-w-0 items-center gap-1 overflow-hidden"
+                    :title="activeFolderPathSegments.join(' / ')"
+                    aria-label="Current folder path"
+                  >
+                    <Icon
+                      name="material-symbols:folder-open-rounded"
+                      :class="`${colorScheme.folderIcon} flex-shrink-0 text-sm`"
+                    />
+                    <template
+                      v-for="(segment, segIndex) in activeFolderPathSegments"
+                      :key="segIndex"
+                    >
+                      <Icon
+                        v-if="segIndex > 0"
+                        name="material-symbols:chevron-right"
+                        :class="`${colorScheme.textMuted} flex-shrink-0 text-sm`"
+                      />
+                      <span
+                        :class="[
+                          'truncate',
+                          segIndex === activeFolderPathSegments.length - 1
+                            ? `font-semibold ${colorScheme.textPrimary}`
+                            : colorScheme.textSecondary,
+                        ]"
+                      >
+                        {{ segment }}
+                      </span>
+                    </template>
+                  </nav>
+                </div>
                 <Transition name="bulk-actions">
                   <div
                     v-if="selectedPaperCount"
@@ -843,6 +883,7 @@
     <DeleteFolderModal
       v-if="showDeleteFolderModal"
       :folder-name="folderToDelete?.name"
+      :has-subfolders="(folderToDelete?.subfolders?.length || 0) > 0"
       @close="showDeleteFolderModal = false"
       @confirm="confirmDeleteFolder"
     />
@@ -1116,8 +1157,34 @@ async function acceptAgentBatch(batch) {
       body: { action: "accept" },
     });
     if (res?.status === "failed") {
+      // Some items couldn't be applied (e.g. a URL that 403s or isn't a real
+      // PDF). Report which succeeded and surface the reasons prominently.
+      const appliedPapers = (res.items || []).filter(
+        (item) => item.kind === "import_pdf" && item.status === "applied",
+      ).length;
+      const appliedFolders = (res.items || []).filter(
+        (item) => item.kind === "create_folder" && item.status === "applied",
+      ).length;
+      const failedItems = (res.items || []).filter(
+        (item) => item.status === "failed",
+      );
       agentEditError.value =
-        res.error || "Some items could not be applied. See details above.";
+        res.error || "Some items could not be applied.";
+      notificationStore.notify({
+        title: "Some changes could not be applied",
+        message:
+          `Added ${appliedFolders} folder(s) and ${appliedPapers} paper(s). ` +
+          `${failedItems.length} item(s) failed:\n` +
+          failedItems
+            .map((item) => {
+              const label =
+                item.payload?.url || item.payload?.path || item.payload?.title || "item";
+              return `• ${label}: ${item.error || "failed"}`;
+            })
+            .join("\n"),
+        type: "error",
+        durationMs: 0,
+      });
     } else {
       notificationStore.notify({
         title: "Library updated",
@@ -1232,6 +1299,23 @@ const unassignedFolder = computed(() => ({
   documents: unassignedDocs.value,
   notes: unassignedNotes.value,
 }));
+
+// Human-readable breadcrumb for the folder currently being viewed, e.g.
+// "ML / Transformers". Empty string while the full tree is still loading.
+const activeFolderPathSegments = computed(() => {
+  if (activeFolderId.value === null) return ["Unassigned"];
+  const idPath = findFolderPath(folderList.value, activeFolderId.value);
+  if (!idPath) return [];
+  const names = [];
+  let level = folderList.value;
+  for (const id of idPath) {
+    const match = (level || []).find((folder) => folder.id === id);
+    if (!match) break;
+    names.push(match.name);
+    level = match.subfolders || [];
+  }
+  return names;
+});
 
 function findFolderById(folders, folderId) {
   for (const folder of folders) {
@@ -1912,6 +1996,7 @@ function navigateToNote(noteId) {
 // Opens the creation modal with `folderId` preselected, mirroring how the
 // upload modal files a paper into a folder.
 function openNewNoteModal(folderId = null) {
+  closeMenus();
   newNoteFolderId.value = folderId;
   showNewNote.value = true;
 }

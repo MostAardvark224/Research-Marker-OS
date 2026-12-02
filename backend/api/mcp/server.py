@@ -375,12 +375,14 @@ def build_server():
         annotations=write_tool,
         description=(
             "Propose adding PDFs to the user's Research Marker library. Each paper is "
-            "{url?, data?, filename?, title?, folder_path?}. Provide EITHER 'url' (any "
-            "http(s) or arXiv PDF link) OR 'data' (base64-encoded PDF bytes for a local "
-            "file), not both. 'folder_path' is a '/'-separated folder the paper should "
-            "go into (created if missing); omit for the top level. This does NOT modify "
-            "the library directly: the batch is STAGED for the user to accept or reject "
-            "in Research Marker. Requires agent write access to be enabled."
+            "{url?, local_path?, data?, filename?, title?, folder_path?}. Provide exactly "
+            "ONE source: 'url' (any http(s) or arXiv PDF link), 'local_path' (an absolute "
+            "path or file:// URL to a PDF already on THIS machine — preferred for local "
+            "files since the app runs locally and no bytes pass through you), or 'data' "
+            "(base64 PDF bytes, only for small files). 'folder_path' is a '/'-separated "
+            "folder the paper should go into (created if missing); omit for the top level. "
+            "This does NOT modify the library directly: the batch is STAGED for the user to "
+            "accept or reject in Research Marker. Requires agent write access to be enabled."
         )
     )
     def add_papers(
@@ -395,10 +397,12 @@ def build_server():
         description=(
             "Propose folders AND papers together in a single review batch — the best "
             "tool for 'organize these papers for me'. 'folders' is a list of folder "
-            "paths; 'papers' is a list of {url? | data?, filename?, title?, folder_path?}. "
-            "Build the folder tree and file each paper into it in one call. Everything is "
-            "STAGED for the user to accept or reject in Research Marker; nothing is added "
-            "until they accept. Requires agent write access to be enabled."
+            "paths; 'papers' is a list of {url? | local_path? | data?, filename?, title?, "
+            "folder_path?}. Prefer 'local_path' (absolute path or file:// URL on this "
+            "machine) for files the user already has locally. Build the folder tree and "
+            "file each paper into it in one call. Everything is STAGED for the user to "
+            "accept or reject in Research Marker; nothing is added until they accept. "
+            "Requires agent write access to be enabled."
         )
     )
     def organize_library(

@@ -88,13 +88,9 @@
                   </span>
                   <span
                     class="ml-auto flex-shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
-                    :class="
-                      item.payload.source === 'file'
-                        ? 'bg-emerald-500/10 text-emerald-300'
-                        : 'bg-sky-500/10 text-sky-300'
-                    "
+                    :class="sourceBadge(item).class"
                   >
-                    {{ item.payload.source === "file" ? "File" : "URL" }}
+                    {{ sourceBadge(item).label }}
                   </span>
                 </div>
                 <div
@@ -109,6 +105,12 @@
                     class="truncate font-mono [overflow-wrap:anywhere]"
                   >
                     {{ item.payload.url }}
+                  </span>
+                  <span
+                    v-else-if="item.payload.local_path"
+                    class="truncate font-mono [overflow-wrap:anywhere]"
+                  >
+                    {{ item.payload.local_path }}
                   </span>
                 </div>
               </li>
@@ -194,7 +196,28 @@ function paperTitle(item) {
       return item.payload.url;
     }
   }
+  if (item.payload.local_path) {
+    const parts = item.payload.local_path.split(/[/\\]/).filter(Boolean);
+    return parts.pop() || item.payload.local_path;
+  }
   return "Untitled paper";
+}
+
+function sourceBadge(item) {
+  const source =
+    item.payload.source ||
+    (item.payload.url
+      ? "url"
+      : item.payload.local_path
+        ? "local_path"
+        : "file");
+  if (source === "url") {
+    return { label: "URL", class: "bg-sky-500/10 text-sky-300" };
+  }
+  if (source === "local_path") {
+    return { label: "Local file", class: "bg-amber-500/10 text-amber-300" };
+  }
+  return { label: "File", class: "bg-emerald-500/10 text-emerald-300" };
 }
 </script>
 
