@@ -17,14 +17,20 @@ MCP_LAUNCHER_FILENAME = "run-mcp"
 APPIMAGE_BACKEND_REL = "resources/backend/api"
 DEFAULT_INSTRUCTIONS = (
     "You are connected to Research Marker on this machine. "
-    "Use these read-only paper tools in ChatGPT Desktop, Codex, Claude Desktop, or Cowork. "
+    "Use these paper tools in ChatGPT Desktop, Codex, Claude Desktop, or Cowork. "
     "When the user asks you to use Research Marker / the Research Marker MCP, "
     "or mentions @page, @pages, @current, @selection, or @notepad, "
     "call resolve_paper_question (or get_page / get_pages) to load the open paper's "
     "local context before answering. Use get_notepad for the user's own notes on the "
     "paper; call it again each time you need them because it re-syncs on every request. "
     "Prefer get_active_paper first if you need to "
-    "know which document is open. Do not invent page content."
+    "know which document is open. Do not invent page content. "
+    "You can also help organize the library: create_folders makes folders (by "
+    "'/'-separated path), add_papers imports PDFs (by http(s)/arXiv url or base64 file "
+    "data), and organize_library does both at once. These WRITE tools only stage "
+    "proposals — the user must accept or reject each batch inside Research Marker, so "
+    "nothing changes until they approve. Call get_write_status first; if write access "
+    "is off, tell the user to enable Settings → Agent Access and do not retry."
 )
 
 

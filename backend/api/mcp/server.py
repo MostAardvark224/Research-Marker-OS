@@ -211,6 +211,7 @@ def build_server():
         instructions=DEFAULT_INSTRUCTIONS,
     )
     read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+    write_tool = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
 
     @server.tool(
         annotations=read_only,
@@ -340,6 +341,77 @@ def build_server():
         if document_id is not None:
             body["document_id"] = document_id
         return _with_images(_request("POST", "/mcp/tools/resolve/", json_body=body))
+
+    @server.tool(
+        annotations=read_only,
+        description=(
+            "Check whether the user currently allows you to write to their Research "
+            "Marker library. Call this before create_folders / add_papers. If writes "
+            "are off, tell the user to enable Settings → Agent Access; do not retry."
+        )
+    )
+    def get_write_status() -> str:
+        return _json_text(_request("GET", "/mcp/tools/write-status/"))
+
+    @server.tool(
+        annotations=write_tool,
+        description=(
+            "Propose new folders in the user's Research Marker library. Folders are "
+            "referenced by a '/'-separated path (e.g. 'ML/Transformers') and nested "
+            "folders are created as needed. This does NOT modify the library directly: "
+            "the changes are STAGED and the user must accept or reject the batch inside "
+            "Research Marker. 'folders' is a list of path strings or objects "
+            "{\"path\": \"ML/Transformers\"}. Requires agent write access to be enabled."
+        )
+    )
+    def create_folders(
+        folders: list[Any],
+        summary: str = "",
+    ) -> str:
+        body: dict[str, Any] = {"folders": folders, "summary": summary}
+        return _json_text(_request("POST", "/mcp/tools/stage-folders/", json_body=body))
+
+    @server.tool(
+        annotations=write_tool,
+        description=(
+            "Propose adding PDFs to the user's Research Marker library. Each paper is "
+            "{url?, data?, filename?, title?, folder_path?}. Provide EITHER 'url' (any "
+            "http(s) or arXiv PDF link) OR 'data' (base64-encoded PDF bytes for a local "
+            "file), not both. 'folder_path' is a '/'-separated folder the paper should "
+            "go into (created if missing); omit for the top level. This does NOT modify "
+            "the library directly: the batch is STAGED for the user to accept or reject "
+            "in Research Marker. Requires agent write access to be enabled."
+        )
+    )
+    def add_papers(
+        papers: list[Any],
+        summary: str = "",
+    ) -> str:
+        body: dict[str, Any] = {"papers": papers, "summary": summary}
+        return _json_text(_request("POST", "/mcp/tools/stage-papers/", json_body=body))
+
+    @server.tool(
+        annotations=write_tool,
+        description=(
+            "Propose folders AND papers together in a single review batch — the best "
+            "tool for 'organize these papers for me'. 'folders' is a list of folder "
+            "paths; 'papers' is a list of {url? | data?, filename?, title?, folder_path?}. "
+            "Build the folder tree and file each paper into it in one call. Everything is "
+            "STAGED for the user to accept or reject in Research Marker; nothing is added "
+            "until they accept. Requires agent write access to be enabled."
+        )
+    )
+    def organize_library(
+        folders: list[Any] | None = None,
+        papers: list[Any] | None = None,
+        summary: str = "",
+    ) -> str:
+        body: dict[str, Any] = {
+            "folders": folders or [],
+            "papers": papers or [],
+            "summary": summary,
+        }
+        return _json_text(_request("POST", "/mcp/tools/stage-changes/", json_body=body))
 
     return server
 

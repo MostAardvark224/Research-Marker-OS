@@ -44,6 +44,9 @@ def intitial_user_prefs():
                     "generation_provider": "gemini",
                     "generation_model": "gemini-flash-latest"
                 },
+                "agent_writes": {
+                    "enabled": False
+                },
             }
         }
     }

@@ -91,8 +91,21 @@ class DesktopMcpTransportTests(SimpleTestCase):
                                 catalog = await session.list_tools()
                                 self.assertEqual({tool.name for tool in catalog.tools}, {
                                     "get_active_paper", "get_page", "get_pages", "get_selection", "get_notepad", "search_paper", "resolve_paper_question",
+                                    "get_write_status", "create_folders", "add_papers", "organize_library",
                                 })
-                                self.assertTrue(all(tool.annotations.read_only_hint for tool in catalog.tools))
+                                read_tools = {
+                                    "get_active_paper", "get_page", "get_pages", "get_selection",
+                                    "get_notepad", "search_paper", "resolve_paper_question",
+                                    "get_write_status",
+                                }
+                                write_tools = {"create_folders", "add_papers", "organize_library"}
+                                by_name = {tool.name: tool for tool in catalog.tools}
+                                self.assertTrue(
+                                    all(by_name[name].annotations.read_only_hint for name in read_tools)
+                                )
+                                self.assertTrue(
+                                    all(not by_name[name].annotations.read_only_hint for name in write_tools)
+                                )
                                 result = await session.call_tool("get_active_paper", {})
                                 self.assertFalse(result.is_error)
                                 self.assertEqual(json.loads(result.content[0].text)["document_title"], "Fixture paper")
